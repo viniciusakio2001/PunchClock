@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import F, Q
 from .fusos import FUSOS_HORARIOS
 from django.conf import settings
 
@@ -84,3 +85,58 @@ class HistoricoConfiguracao(models.Model):
 
     def __str__(self) -> str:
         return f"{self.configuracao.chave}: {self.valor_anterior} -> {self.valor_novo}"
+
+class tipoBatida(models.TextChoices):
+    ENTRADA = 'ENTRADA', 'Entrada'
+    SAIDA_ALMOCO = 'SAIDA_ALMOCO', 'Saída Almoço'
+    RETORNO_ALMOCO = 'RETORNO_ALMOCO', 'Retorno Almoço'
+    SAIDA = 'SAIDA', 'Saída'
+
+
+class Jornada(models.Model):
+    class DiaDaSemana(models.TextChoices):
+        DOMINGO = 0, 'Domingo'
+        SEGUNDA = 1, 'Segunda-feira'
+        TERCA = 2, 'Terça-feira'
+        QUARTA = 3, 'Quarta-feira'
+        QUINTA = 4, 'Quinta-feira'
+        SEXTA = 5, 'Sexta-feira'
+        SABADO = 6, 'Sábado'
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='jornadas')
+    dia_da_semana = models.SmallIntegerField(choices=DiaDaSemana.choices)
+    entrada = models.TimeField(null=True, blank=True)
+    saida_almoco = models.TimeField(null=True, blank=True)
+    retorno_almoco = models.TimeField(null=True, blank=True)
+    saida = models.TimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'usuario_jornadadetrabalho'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['usuario', 'dia_da_semana'], 
+                name='uma_jornada_por_dia'
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(entrada__isnull=True, saida_almoco__isnull=True, retorno_almoco__isnull=True, saida__isnull=True) |
+                    Q(entrada__isnull=False, saida_almoco__isnull=False, retorno_almoco__isnull=False, saida__isnull=False)
+                ),
+            name="jornada_completa_ou_folga",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(entrada__isnull=True) |
+                    (
+                        Q(entrada__lt=F("saida_almoco")) &
+                        Q(saida_almoco__lt=F("retorno_almoco")) &
+                        Q(retorno_almoco__lt=F("saida"))
+                    )
+                ),
+            name="horarios_em_ordem"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.usuario} - {self.get_dia_da_semana_display()}"
+        
