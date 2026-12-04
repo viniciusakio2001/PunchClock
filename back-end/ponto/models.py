@@ -139,4 +139,31 @@ class Jornada(models.Model):
 
     def __str__(self) -> str:
         return f"{self.usuario} - {self.get_dia_da_semana_display()}"
-        
+
+class RegistroPonto(models.Model):
+    class origem(models.TextChoices):
+        BATIDA = "BATIDA", "Batida",
+        INCLSAO = "INCLUSAO", "Inclusão",
+        AJUSTE = "AJUSTE", "Ajuste",
+        ANULACAO = "ANULACAO", "Anulação"
+
+    funcionario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='registros_pontos')
+    data_hora = models.DateTimeField()
+    tipo = models.CharField(max_length=20, choices=tipoBatida.choices)
+    origem = models.CharField(max_length=20, choices=origem.choices)
+    referencia = models.ForeignKey('self', on_delete=models.PROTECT, related_name='correcoes')
+
+    class Meta:
+        db_table = 'registros_ponto'
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(origem__in=["BATIDA", "INCLUSAO"], referencia__isnull=True) |
+                    Q(origem__in=["AJUSTE", "ANULACAO"], referencia__isnull=False)
+                ),
+                name="referencia_coerente_com_origem"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.funcionario} - {self.get_tipo_display()} - {self.data_hora.strftime('%d/%m/%Y %H:%M:%S')}"
