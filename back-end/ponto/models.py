@@ -167,3 +167,53 @@ class RegistroPonto(models.Model):
 
     def __str__(self) -> str:
         return f"{self.funcionario} - {self.get_tipo_display()} - {self.data_hora.strftime('%d/%m/%Y %H:%M:%S')}"
+
+class SolicitacaoAjuste(models.Model):
+    class tipo(models.TextChoices):
+        AJUSTE = "AJUSTE", "Ajuste"
+        INCLUSAO = "INCLUSAO", "Inclusão"
+        EXCLUSAO = "EXCLUSAO", "Exclusão"
+
+    class status(models.TextChoices):
+        PENDENTE = "PENDENTE", "Pendente"
+        APROVADA = "APROVADA", "Aprovada"
+        REJEITADA = "REJEITADA", "Rejeitada"
+        EXPIRADA = "EXPIRADA", "Expirada"
+
+    funcionario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='solicitacoes_ajuste')
+    tipo = models.CharField(max_length=20, choices=tipo.choices)
+    registro_original = models.ForeignKey(RegistroPonto, on_delete=models.PROTECT, related_name='solicitacoes', null=True, blank=True)
+    data_hora_alvo = models.DateTimeField()
+    tipo_alvo = models.CharField(max_length=20, choices=tipoBatida.choices)
+    horario_solicitado = models.DateTimeField(null=True, blank=True)
+    justificativa = models.TextField()
+    status = models.CharField(max_length=20, choices=status.choices, default=status.PENDENTE)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    decidida_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "solicitacoes_ajuste"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(tipo__in=["ajuste", "exclusao"], registro_original__isnull=False) |
+                    Q(tipo="inclusao", registro_original__isnull=True)
+                ),
+                name="registro_coerente_com_tipo"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(tipo__in=["ajuste", "inclusao"], horario_solicitado__isnull=False) |
+                    Q(tipo="exclusao", horario_solicitado__isnull=True)
+                ),
+                name="horario_coerente_com_tipo"
+            ),
+            models.UniqueConstraint(
+                fields=["funcionario", "data_hora_alvo", "tipo_alvo"],
+                condition=Q(status="PENDENTE"),
+                name="uma_pendencia_por_horario_tipo"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.funcionario} - {self.get_tipo_display()} - {self.get_status_display()}"
