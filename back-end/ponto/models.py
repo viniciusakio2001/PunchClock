@@ -86,7 +86,7 @@ class HistoricoConfiguracao(models.Model):
     def __str__(self) -> str:
         return f"{self.configuracao.chave}: {self.valor_anterior} -> {self.valor_novo}"
 
-class tipoBatida(models.TextChoices):
+class TipoBatida(models.TextChoices):
     ENTRADA = 'ENTRADA', 'Entrada'
     SAIDA_ALMOCO = 'SAIDA_ALMOCO', 'Saída Almoço'
     RETORNO_ALMOCO = 'RETORNO_ALMOCO', 'Retorno Almoço'
@@ -141,7 +141,7 @@ class Jornada(models.Model):
         return f"{self.usuario} - {self.get_dia_da_semana_display()}"
 
 class RegistroPonto(models.Model):
-    class origem(models.TextChoices):
+    class Origem(models.TextChoices):
         BATIDA = "BATIDA", "Batida",
         INCLSAO = "INCLUSAO", "Inclusão",
         AJUSTE = "AJUSTE", "Ajuste",
@@ -149,9 +149,10 @@ class RegistroPonto(models.Model):
 
     funcionario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='registros_pontos')
     data_hora = models.DateTimeField()
-    tipo = models.CharField(max_length=20, choices=tipoBatida.choices)
-    origem = models.CharField(max_length=20, choices=origem.choices)
+    tipo = models.CharField(max_length=20, choices=TipoBatida.choices)
+    origem = models.CharField(max_length=20, choices=Origem.choices)
     referencia = models.ForeignKey('self', on_delete=models.PROTECT, related_name='correcoes')
+    solicitacao = models.ForeignKey('SolicitacaoAjuste', null=True, blank=True, on_delete=models.PROTECT, related_name="registros")
 
     class Meta:
         db_table = 'registros_ponto'
@@ -169,25 +170,25 @@ class RegistroPonto(models.Model):
         return f"{self.funcionario} - {self.get_tipo_display()} - {self.data_hora.strftime('%d/%m/%Y %H:%M:%S')}"
 
 class SolicitacaoAjuste(models.Model):
-    class tipo(models.TextChoices):
+    class Tipo(models.TextChoices):
         AJUSTE = "AJUSTE", "Ajuste"
         INCLUSAO = "INCLUSAO", "Inclusão"
         EXCLUSAO = "EXCLUSAO", "Exclusão"
 
-    class status(models.TextChoices):
+    class Status(models.TextChoices):
         PENDENTE = "PENDENTE", "Pendente"
         APROVADA = "APROVADA", "Aprovada"
         REJEITADA = "REJEITADA", "Rejeitada"
         EXPIRADA = "EXPIRADA", "Expirada"
 
     funcionario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='solicitacoes_ajuste')
-    tipo = models.CharField(max_length=20, choices=tipo.choices)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
     registro_original = models.ForeignKey(RegistroPonto, on_delete=models.PROTECT, related_name='solicitacoes', null=True, blank=True)
     data_hora_alvo = models.DateTimeField()
-    tipo_alvo = models.CharField(max_length=20, choices=tipoBatida.choices)
+    tipo_alvo = models.CharField(max_length=20, choices=TipoBatida.choices)
     horario_solicitado = models.DateTimeField(null=True, blank=True)
     justificativa = models.TextField()
-    status = models.CharField(max_length=20, choices=status.choices, default=status.PENDENTE)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDENTE)
     criado_em = models.DateTimeField(auto_now_add=True)
     decidida_em = models.DateTimeField(null=True, blank=True)
 
@@ -217,3 +218,30 @@ class SolicitacaoAjuste(models.Model):
 
     def __str__(self) -> str:
         return f"{self.funcionario} - {self.get_tipo_display()} - {self.get_status_display()}"
+
+class DecisaoAjuste(models.Model):
+    class Papel(models.TextChoices):
+        GESTOR = "GESTOR", "Gestor"
+        RH = "RH", "Recursos Humanos"
+    
+    class Decisao(models.TextChoices):
+        APROVADA = "APROVADA", "Aprovada"
+        REJEITADA = "REJEITADA", "Rejeitada"
+
+    solicitacao = models.ForeignKey(SolicitacaoAjuste, on_delete=models.PROTECT, related_name="decisoes")
+    aprovador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="decisoes_ajuste")
+    papel = models.CharField(max_length=10, choices=Papel.choices)
+    decisao = models.CharField(max_length=10, choices=Decisao.choices)
+    decidido_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "decisoes_ajuste"
+        constraints = [
+            models.UniqueConstraint(
+                fields = ["solicitacao", "papel"],
+                name = "um_voto_por_papel"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_papel_display()} - {self.get_decisao_display()}"
